@@ -31,6 +31,11 @@ LABEL org.opencontainers.image.licenses=AGPL-3.0-or-later
 RUN apk upgrade --no-cache \
     && apk add --no-cache python-3.13 libstdc++ libgomp glib mesa-gl
 
+# Non-root user up front: every build step below runs as appuser, so files are
+# owned correctly when written — a final `chown -R` would duplicate /app in a layer.
+RUN adduser -D -u 10001 appuser && mkdir /app && chown appuser:appuser /app
+USER appuser
+
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -45,28 +50,26 @@ ENV UV_COMPILE_BYTECODE=1 \
 # uv is mounted for the build steps only, so it does not ship in the image.
 # `latest`, not a pin: an older uv cannot read a uv.lock written by a newer one.
 # `--no-default-groups` drops the dev group (pytest) and the guard-omni group
-# (torch): the image offers presidio only.
-COPY pyproject.toml uv.lock README.md ./
+# (torch): the image offers presidio only. The uv cache is a build-cache mount
+# so it stays out of the image.
+COPY --chown=appuser:appuser pyproject.toml uv.lock README.md ./
 RUN --mount=from=ghcr.io/astral-sh/uv:latest,source=/uv,target=/bin/uv \
+    --mount=type=cache,target=/home/appuser/.cache/uv,uid=10001,gid=10001 \
     uv sync --frozen --no-default-groups --no-install-project
 
 # --- Application source + built SPA ---
-COPY backend/ backend/
-COPY config.toml ./
-COPY docker/warmup.py ./
-COPY --from=frontend /build/dist /app/static
+COPY --chown=appuser:appuser backend/ backend/
+COPY --chown=appuser:appuser config.toml ./
+COPY --chown=appuser:appuser docker/warmup.py ./
+COPY --chown=appuser:appuser --from=frontend /build/dist /app/static
 RUN --mount=from=ghcr.io/astral-sh/uv:latest,source=/uv,target=/bin/uv \
+    --mount=type=cache,target=/home/appuser/.cache/uv,uid=10001,gid=10001 \
     uv sync --frozen --no-default-groups
 
 # --- Bake every model into the image (offline runtime) ---
 # HF_HUB_OFFLINE=0 is set for this step only so the models may download; the ENV
-# below forces offline at runtime. Populates /app/.paddle_cache and /app/.hf_cache
-# — under /app, not root's home, so the runtime user can read it.
+# below forces offline at runtime. Populates /app/.paddle_cache and /app/.hf_cache.
 RUN HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 python warmup.py
-
-# --- Non-root runtime (own the baked caches so they're readable) ---
-RUN adduser -D -u 10001 appuser && chown -R appuser:appuser /app
-USER appuser
 
 EXPOSE 8000
 # Offline is enforced, not assumed: warmup.py baked every model above, so any
