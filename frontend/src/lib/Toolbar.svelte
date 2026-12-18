@@ -136,6 +136,9 @@
 
 <style>
   .toolbar {
+    position: sticky;
+    top: 0.5rem;
+    z-index: 10;
     display: flex;
     align-items: center;
     gap: 0.6rem;

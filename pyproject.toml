@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "de-core-news-lg",
-    "fastapi>=0.166.0",
+    "fastapi>=0.168.1",
     "gunicorn>=27.0.1",
     "onnxruntime>=1.32.0",
     # Barcode and QR detection (backend.codes); paddlex pulls it in anyway.
@@ -19,7 +19,7 @@ dependencies = [
     # backend.config and backend.options import it directly.
     "pydantic>=2.14.4",
     "pymupdf>=2.2",
-    "uvicorn[standard]>=0.56.0",
+    "uvicorn[standard]>=0.57.0",
 ]
 
 [build-system]
